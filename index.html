@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="代码符号检测工具：排查中文标点、全角字符、不可见/异常字符等容易导致报错的问题。">
+<title>代码符号检测工具 · 中文标点 / 全角字符 / 异常字符排查</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f3f5f9;
+    --panel: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --cn-punct-bg: #ffe3e3;
+    --cn-punct-fg: #c0392b;
+    --full-bg: #fff3cd;
+    --full-fg: #9a6b00;
+    --hidden-bg: #e9d8fd;
+    --hidden-fg: #6c3fb5;
+    --other-bg: #e2e8f0;
+    --other-fg: #475569;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  header h1 {
+    font-size: 16px;
+    margin: 0;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  header .sub {
+    font-size: 12px;
+    color: var(--muted);
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .spacer { flex: 1; }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  button, .file-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    border-radius: 8px;
+    padding: 7px 13px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all .15s;
+    white-space: nowrap;
+  }
+  button:hover, .file-btn:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #1d4ed8; color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .file-btn input { display: none; }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .nav-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .counter {
+    min-width: 64px;
+    text-align: center;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    padding: 6px 10px;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+  }
+  .filters {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-left: 8px;
+  }
+  .filters label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .swatch {
+    width: 12px; height: 12px; border-radius: 3px; display: inline-block;
+  }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 18px;
+    min-height: 0;
+  }
+
+  .editor-section {
+    flex: 1 1 auto;
+    min-height: 160px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .editor-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .editor-wrap:focus-within {
+    border-color: var(--accent);
+  }
+
+  .editor-highlight {
+    position: absolute;
+    inset: 0;
+    padding: 14px;
+    overflow: hidden;
+    pointer-events: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    letter-spacing: normal;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    tab-size: 4;
+    color: var(--text);
+    box-sizing: border-box;
+  }
+
+  #editArea {
+    position: absolute;
+    inset: 0;
+    padding: 14px;
+    border: 0;
+    margin: 0;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    letter-spacing: normal;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    tab-size: 4;
+    resize: none;
+    outline: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+    box-sizing: border-box;
+    z-index: 1;
+  }
+  #editArea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  #editArea::selection {
+    background: rgba(37, 99, 235, 0.22);
+    color: transparent;
+  }
+
+  .editor-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .edit-hint { font-size: 12px; color: var(--muted); }
+
+  .issue {
+    border-radius: 3px;
+    padding: 0;
+  }
+  .issue.cn-punct { background: var(--cn-punct-bg); color: var(--cn-punct-fg); }
+  .issue.fullwidth { background: var(--full-bg); color: var(--full-fg); }
+  .issue.other { background: var(--other-bg); color: var(--other-fg); }
+  .issue.hidden {
+    position: relative;
+    background: transparent;
+  }
+  .issue.hidden::after {
+    content: attr(data-marker);
+    position: absolute;
+    left: -2px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    line-height: 1;
+    padding: 2px 3px;
+    font-weight: 600;
+    background: var(--hidden-bg);
+    color: var(--hidden-fg);
+    border-radius: 3px;
+    white-space: nowrap;
+    pointer-events: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .issue.current {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 3px;
+  }
+  .issue.hidden.current {
+    outline: none;
+  }
+  .issue.hidden.current::after {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .bottom-panels {
+    flex: 0 0 auto;
+    height: clamp(220px, 30vh, 320px);
+    display: flex;
+    gap: 14px;
+    min-height: 0;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .panel h2 {
+    font-size: 13px;
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+
+  .summary-panel {
+    width: 380px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .summary-total {
+    font-size: 26px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 4px;
+  }
+  .summary-total small { font-size: 13px; color: var(--muted); font-weight: 400; }
+
+  .cat-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+  }
+  .cat-row:first-of-type { border-top: none; }
+  .cat-row .info { flex: 1; min-width: 0; }
+  .cat-row .name { font-size: 13px; font-weight: 600; }
+  .cat-row .desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .cat-row .count {
+    font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
+    min-width: 36px; text-align: right;
+  }
+
+  .legend-note {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.7;
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .legend-note b { color: var(--text); }
+
+  .detail-panel {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .detail-scroll {
+    flex: 1;
+    overflow: auto;
+    min-height: 0;
+  }
+  table.detail {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  table.detail th, table.detail td {
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+  }
+  table.detail th {
+    color: var(--muted);
+    font-weight: 500;
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+    z-index: 1;
+  }
+  table.detail td.loc { font-variant-numeric: tabular-nums; color: var(--muted); }
+  table.detail tr.row { cursor: pointer; }
+  table.detail tr.row:hover td { background: #f1f5ff; }
+  table.detail tr.row.active td { background: #e0ebff; }
+  .char-cell {
+    display: inline-block;
+    min-width: 22px; text-align: center;
+    padding: 1px 5px; border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .char-cell.cn-punct { background: var(--cn-punct-bg); color: var(--cn-punct-fg); }
+  .char-cell.fullwidth { background: var(--full-bg); color: var(--full-fg); }
+  .char-cell.hidden { background: var(--hidden-bg); color: var(--hidden-fg); }
+  .char-cell.other { background: var(--other-bg); color: var(--other-fg); }
+  .code-point { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; }
+
+  @media (max-width: 900px) {
+    body { height: auto; min-height: 100vh; }
+    main { overflow: visible; }
+    .editor-section { flex: none; height: 50vh; min-height: 280px; }
+    .bottom-panels { flex-direction: column; height: auto; }
+    .summary-panel { width: 100%; }
+    .detail-panel { min-height: 260px; }
+  }
+  @media (max-width: 720px) {
+    header .sub { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>代码符号检测工具</h1>
+  <span class="sub">排查中文标点、全角字符、不可见/异常字符等容易导致报错的问题</span>
+  <div class="spacer"></div>
+  <div class="header-actions">
+    <label class="file-btn">
+      选择文件
+      <input type="file" id="fileInput" accept=".py,.txt,.js,.java,.c,.cpp,.h,.cs,.go,.rs,.html,.css,.json,.yaml,.yml,.md">
+    </label>
+    <button id="sampleBtn">填入示例</button>
+    <button id="clearBtn">清空</button>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="nav-group">
+    <button id="prevBtn" title="上一处 (Shift+F3)">‹ 上一处</button>
+    <span class="counter" id="counter">0 / 0</span>
+    <button id="nextBtn" title="下一处 (F3)">下一处 ›</button>
+  </div>
+  <div class="filters" id="filters">
+    <label><input type="checkbox" data-cat="cn-punct" checked>
+      <span class="swatch" style="background:var(--cn-punct-bg);border:1px solid var(--cn-punct-fg)"></span>中文标点</label>
+    <label><input type="checkbox" data-cat="fullwidth" checked>
+      <span class="swatch" style="background:var(--full-bg);border:1px solid var(--full-fg)"></span>全角字符</label>
+    <label><input type="checkbox" data-cat="hidden" checked>
+      <span class="swatch" style="background:var(--hidden-bg);border:1px solid var(--hidden-fg)"></span>不可见/异常字符</label>
+    <label><input type="checkbox" data-cat="other" checked>
+      <span class="swatch" style="background:var(--other-bg);border:1px solid var(--other-fg)"></span>其它非 ASCII（提示）</label>
+  </div>
+</div>
+
+<main>
+  <section class="editor-section">
+    <div class="editor-wrap">
+      <div class="editor-highlight" id="highlightLayer" aria-hidden="true"></div>
+      <textarea id="editArea" spellcheck="false"
+        placeholder="在此粘贴或输入代码；也可点击上方「选择文件」导入文件内容。问题字符会实时在输入框中高亮。"></textarea>
+    </div>
+    <div class="editor-footer">
+      <span class="edit-hint">输入即检测 · 问题字符直接高亮在输入框中；点击「上一处 / 下一处」或明细行可定位</span>
+    </div>
+  </section>
+
+  <div class="bottom-panels">
+    <aside class="panel summary-panel">
+      <h2>汇总</h2>
+      <div class="summary-total"><span id="totalCount">0</span> <small>处问题</small></div>
+      <div id="catSummary"></div>
+      <div class="legend-note">
+        <b>说明：</b>中文标点（如，。；：“”（））在代码中几乎总是误用；全角字母/数字/空格需对照半角改写；
+        不可见字符（零宽字符、BOM、异常控制符）肉眼无法察觉，务必清除；
+        「其它非 ASCII」主要指汉字等，在字符串、注释中通常合法，仅作提示。
+      </div>
+    </aside>
+
+    <div class="panel detail-panel">
+      <h2>明细列表</h2>
+      <div class="detail-scroll">
+        <table class="detail" id="detailTable">
+          <thead>
+            <tr><th>#</th><th>位置</th><th>字符</th><th>类别</th><th>码位</th></tr>
+          </thead>
+          <tbody id="detailBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+const CATS = {
+  "cn-punct": {
+    label: "中文标点",
+    desc: "中文逗号、句号、括号、引号等，代码中通常应改为半角",
+    chars: new Set([
+      "，","。","、","；","：","？","！","“","”","‘","’","（","）",
+      "【","】","《","》","〈","〉","「","」","『","』","〔","〕",
+      "…","—","–","·","～","％"
+    ])
+  },
+  "fullwidth": {
+    label: "全角字符",
+    desc: "全角字母 / 数字 / 符号 / 全角空格，宽度为半角两倍"
+  },
+  "hidden": {
+    label: "不可见/异常字符",
+    desc: "零宽字符、BOM、不换行空格、异常控制符等，肉眼不可见"
+  },
+  "other": {
+    label: "其它非 ASCII",
+    desc: "汉字、日文等非 ASCII 字符，字符串/注释中可能合法，仅提示"
+  }
+};
+
+const HIDDEN_PLACEHOLDER = {
+  0x200B: "␣",
+  0x200C: "␣",
+  0x200D: "␣",
+  0x2060: "␣",
+  0xFEFF: "BOM",
+  0x00A0: "NBSP",
+  0x00AD: "SHY",
+  0x2028: "LS",
+  0x2029: "PS"
+};
+
+let source = "";
+let issues = [];
+let current = -1;
+let enabledCats = new Set(["cn-punct", "fullwidth", "hidden", "other"]);
+
+const editArea = document.getElementById("editArea");
+const highlightLayer = document.getElementById("highlightLayer");
+
+function classify(ch, code) {
+  if (code >= 0xD800 && code <= 0xDFFF) return "hidden";
+  if (code < 0x20 || (code >= 0x7F && code <= 0x9F)) {
+    if (ch !== "\t" && ch !== "\n" && ch !== "\r") return "hidden";
+    return null;
+  }
+  if ([0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00A0, 0x00AD, 0x2028, 0x2029].includes(code)) {
+    return "hidden";
+  }
+  if (CATS["cn-punct"].chars.has(ch)) return "cn-punct";
+  if (code === 0x3000) return "fullwidth";
+  if (code >= 0xFF01 && code <= 0xFF5E) return "fullwidth";
+  if (code > 0x7F) return "other";
+  return null;
+}
+
+function scan(text) {
+  const result = [];
+  let line = 1, col = 1;
+  let i = 0;
+  while (i < text.length) {
+    const code = text.codePointAt(i);
+    const ch = String.fromCodePoint(code);
+    const cat = classify(ch, code);
+    if (cat) {
+      result.push({
+        idx: result.length,
+        cat,
+        ch,
+        code,
+        line,
+        col,
+        pos: i,
+        len: ch.length,
+        codeHex: "U+" + code.toString(16).toUpperCase().padStart(4, "0")
+      });
+    }
+    if (ch === "\n") { line++; col = 1; }
+    else { col++; }
+    i += ch.length;
+  }
+  return result;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, m => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[m]));
+}
+
+function visibleIssues() {
+  return issues.filter(it => enabledCats.has(it.cat));
+}
+
+function renderHighlight() {
+  if (!source) {
+    highlightLayer.innerHTML = "";
+    return;
+  }
+
+  const vis = visibleIssues();
+  const curIdx = (current >= 0 && vis[current]) ? vis[current].idx : -1;
+  const sorted = vis.slice().sort((a, b) => a.pos - b.pos);
+
+  let html = "";
+  let cursor = 0;
+  for (const it of sorted) {
+    if (it.pos < cursor) continue;
+    if (it.pos > cursor) html += escapeHtml(source.slice(cursor, it.pos));
+
+    const isCurrent = it.idx === curIdx;
+    const cls = `issue ${it.cat}${isCurrent ? " current" : ""}`;
+    const title = `${CATS[it.cat].label} · ${it.codeHex} · 第 ${it.line} 行:第 ${it.col} 列`;
+    let markerAttr = "";
+    if (it.cat === "hidden") {
+      markerAttr = ` data-marker="${escapeHtml(HIDDEN_PLACEHOLDER[it.code] || "□")}"`;
+    }
+    html += `<span class="${cls}" data-idx="${it.idx}"${markerAttr} title="${escapeHtml(title)}">${escapeHtml(it.ch)}</span>`;
+    cursor = it.pos + it.len;
+  }
+  if (cursor < source.length) html += escapeHtml(source.slice(cursor));
+
+  highlightLayer.innerHTML = html;
+}
+
+function renderSummary() {
+  const vis = visibleIssues();
+  document.getElementById("totalCount").textContent = vis.length;
+
+  const counts = { "cn-punct": 0, "fullwidth": 0, "hidden": 0, "other": 0 };
+  issues.forEach(it => counts[it.cat]++);
+
+  const box = document.getElementById("catSummary");
+  box.innerHTML = "";
+  Object.keys(CATS).forEach(cat => {
+    const row = document.createElement("div");
+    row.className = "cat-row";
+    row.innerHTML = `
+      <span class="swatch" style="background:var(--${cat}-bg);border:1px solid var(--${cat}-fg)"></span>
+      <div class="info">
+        <div class="name">${CATS[cat].label}</div>
+        <div class="desc">${CATS[cat].desc}</div>
+      </div>
+      <div class="count">${counts[cat]}</div>`;
+    box.appendChild(row);
+  });
+}
+
+function renderDetail() {
+  const body = document.getElementById("detailBody");
+  body.innerHTML = "";
+  const vis = visibleIssues();
+  vis.forEach((it, n) => {
+    const tr = document.createElement("tr");
+    tr.className = "row" + (n === current ? " active" : "");
+    tr.dataset.idx = it.idx;
+    const display = it.cat === "hidden"
+      ? (HIDDEN_PLACEHOLDER[it.code] || "□")
+      : escapeHtml(it.ch);
+    tr.innerHTML = `
+      <td>${n + 1}</td>
+      <td class="loc">第 ${it.line} 行 : 第 ${it.col} 列</td>
+      <td><span class="char-cell ${it.cat}">${display}</span></td>
+      <td>${CATS[it.cat].label}</td>
+      <td class="code-point">${it.codeHex}</td>`;
+    tr.addEventListener("click", () => jumpToIssue(it.idx));
+    body.appendChild(tr);
+  });
+}
+
+function updateCounter() {
+  const vis = visibleIssues();
+  const counter = document.getElementById("counter");
+  if (vis.length === 0) {
+    current = -1;
+  } else if (current < 0 || current >= vis.length) {
+    current = 0;
+  }
+  counter.textContent = vis.length === 0 ? "0 / 0" : `${current + 1} / ${vis.length}`;
+  document.getElementById("prevBtn").disabled = vis.length === 0;
+  document.getElementById("nextBtn").disabled = vis.length === 0;
+}
+
+function syncScroll() {
+  highlightLayer.scrollTop = editArea.scrollTop;
+  highlightLayer.scrollLeft = editArea.scrollLeft;
+}
+
+function syncHighlightPadding() {
+  const sbw = editArea.offsetWidth - editArea.clientWidth;
+  highlightLayer.style.paddingRight = (14 + sbw) + "px";
+  syncScroll();
+}
+
+function scrollToCurrent() {
+  const vis = visibleIssues();
+  if (current < 0 || !vis[current]) return;
+  const it = vis[current];
+  const span = highlightLayer.querySelector(`.issue[data-idx="${it.idx}"]`);
+  if (!span) return;
+
+  const top = span.offsetTop;
+  const left = span.offsetLeft;
+  const viewH = editArea.clientHeight;
+  const viewW = editArea.clientWidth;
+
+  if (top < editArea.scrollTop + 20 || top > editArea.scrollTop + viewH - 20) {
+    editArea.scrollTop = Math.max(0, top - viewH / 3);
+  }
+  if (left < editArea.scrollLeft + 20 || left > editArea.scrollLeft + viewW - 40) {
+    editArea.scrollLeft = Math.max(0, left - viewW / 3);
+  }
+  syncScroll();
+}
+
+function renderAll() {
+  updateCounter();
+  renderHighlight();
+  syncHighlightPadding();
+  renderSummary();
+  renderDetail();
+  syncScroll();
+}
+
+function jumpToIssue(issueIdx) {
+  const vis = visibleIssues();
+  const n = vis.findIndex(it => it.idx === issueIdx);
+  if (n >= 0) {
+    current = n;
+    renderAll();
+    scrollToCurrent();
+  }
+}
+
+function moveNext() {
+  const vis = visibleIssues();
+  if (!vis.length) return;
+  current = (current + 1) % vis.length;
+  renderAll();
+  scrollToCurrent();
+}
+
+function movePrev() {
+  const vis = visibleIssues();
+  if (!vis.length) return;
+  current = (current - 1 + vis.length) % vis.length;
+  renderAll();
+  scrollToCurrent();
+}
+
+function scanAndRender() {
+  source = editArea.value.replace(/\r\n?/g, "\n");
+  issues = scan(source);
+  if (issues.length === 0) current = -1;
+  else if (current < 0 || current >= issues.length) current = 0;
+  renderAll();
+}
+
+function clearAll() {
+  editArea.value = "";
+  source = "";
+  issues = [];
+  current = -1;
+  renderAll();
+}
+
+function fillSample() {
+  const sample = [
+    "def greet(name)：",
+    "    # 这是一行中文注释，hello 世界",
+    "    msg = \"你好，\" + name + \"！\"　　# 注意行尾的全角空格",
+    "    print（msg）",
+    "    return msg",
+    "",
+    "greet(\"张三\")",
+    "x = １２３， y = ａｂｃ",
+    "if x > 100：",
+    "    print(\"ok\"）"
+  ].join("\n");
+  editArea.value = sample;
+  scanAndRender();
+}
+
+editArea.addEventListener("input", scanAndRender);
+
+editArea.addEventListener("compositionstart", () => {
+  editArea.style.color = "var(--text)";
+  highlightLayer.style.visibility = "hidden";
+});
+editArea.addEventListener("compositionend", () => {
+  editArea.style.color = "transparent";
+  highlightLayer.style.visibility = "visible";
+  scanAndRender();
+});
+
+editArea.addEventListener("scroll", syncScroll);
+
+document.getElementById("fileInput").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    editArea.value = String(reader.result || "");
+    scanAndRender();
+  };
+  reader.readAsText(file, "UTF-8");
+  e.target.value = "";
+});
+
+document.getElementById("sampleBtn").addEventListener("click", fillSample);
+document.getElementById("clearBtn").addEventListener("click", clearAll);
+
+document.getElementById("prevBtn").addEventListener("click", movePrev);
+document.getElementById("nextBtn").addEventListener("click", moveNext);
+
+document.getElementById("filters").addEventListener("change", e => {
+  const cat = e.target.dataset.cat;
+  if (!cat) return;
+  e.target.checked ? enabledCats.add(cat) : enabledCats.delete(cat);
+  current = -1;
+  renderAll();
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "F3") {
+    e.preventDefault();
+    e.shiftKey ? movePrev() : moveNext();
+  }
+});
+
+if (window.ResizeObserver) {
+  new ResizeObserver(syncHighlightPadding).observe(editArea);
+}
+window.addEventListener("resize", syncHighlightPadding);
+
+renderAll();
+</script>
+</body>
+</html>
