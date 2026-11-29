@@ -3,7 +3,7 @@
 
 🔗 **在线使用**：https://Ma-En-Na.github.io/GlyphCheck/
 
-![截图](assets/screenshot.png)
+![截图](gallery.png)
 
 ## 功能特性
 
